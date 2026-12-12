@@ -4,6 +4,7 @@ import { atsVendorOf } from './ats-vendor.mjs';
 import { forEachScanHistoryLine, forEachScanHistoryTextLine, scanHistoryCell } from './lib/scan-history-columns.mjs';
 import { detectColumns, extractCellUrl, isHeaderRow, isSeparatorRow, linkedReportNumbers, reportUrlForNumbers as reportUrlFromReports } from './tracker-parse.mjs';
 import { getCareerOpsRoot, resolveTrackerPath } from './path-resolver.mjs';
+import { resolveSite as resolveAdpMyjobsSite } from './providers/adp-myjobs.mjs';
 import { boardPermalinkOf as careerPuckPermalinkOf } from './providers/careerpuck.mjs';
 import { resolveConfig as resolveCsodConfig } from './providers/csod.mjs';
 import { resolveBoard as resolveDarwinboxBoard } from './providers/darwinbox.mjs';
@@ -32,7 +33,7 @@ const HTTPS_VENDORS = new Set([
   'inhire', 'inrecruiting', 'jazzhr', 'jobvite', 'join', 'keka', 'kula', 'manatal', 'mokahr','oraclecloud', 'paycom',
   'paylocity', 'personio', 'pinpoint', 'polymer',
   'prevueaps', 'recruitee', 'rippling', 'schoolspring', 'taleez', 'teamtailor',
-  'trakstar', 'turbohire', 'velorahr', 'workable', 'zoho-recruit',
+  'trakstar', 'turbohire', 'varbi', 'velorahr', 'workable', 'zoho-recruit',
 ]);
 
 // Vendors whose provider reads the board from the tenant subdomain alone, so
@@ -40,7 +41,7 @@ const HTTPS_VENDORS = new Set([
 const TENANT_ORIGIN_VENDORS = new Set([
   'applicantpro', 'bamboohr', 'breezy', 'icims', 'inhire', 'inrecruiting', 'jazzhr', 'keka', 'personio',
   'pinpoint', 'prevueaps', 'recruitee', 'schoolspring', 'taleez', 'teamtailor',
-  'turbohire', 'zoho-recruit',
+  'turbohire', 'varbi', 'zoho-recruit',
 ]);
 
 // Vendors whose provider reads the board slug from the first path segment.
@@ -171,6 +172,14 @@ export function atsBoardUrlOf(rawUrl, vendor = atsVendorOf(rawUrl)) {
     board.searchParams.set('ccId', ccId);
     if (lang) board.searchParams.set('lang', lang);
     return board.href;
+  } else if (vendor === 'adp-myjobs') {
+    // Every posting of a career site (/<site>/cx/job-details?reqId=<id>) is one
+    // board: the provider reads the site from the first path segment of an
+    // HTTPS URL and lists all its requisitions. A route that names no site
+    // (/public/…) gives no seed.
+    u.protocol = 'https:';
+    const site = resolveAdpMyjobsSite({ careers_url: u.href });
+    return site ? `https://myjobs.adp.com/${site}/cx/job-listing` : null;
   } else if (vendor === 'comeet') {
     // The provider reads only the careers-api URL with its secret token, which
     // a posting URL never carries.
