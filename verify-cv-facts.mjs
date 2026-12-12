@@ -3759,7 +3759,19 @@ export function collapseMarkdownLinks(text, { keepLines = false } = {}) {
     }
     out += text[i++];
   }
-  out = out.replace(/\[\s*([^\][]*?)\s*\]\s?\[[^\][]*\]/g, (link, label) => keep(link, label));
+  // A reference link (`[label][ref]`, `[label][]`) is one only when its label
+  // is defined; otherwise, as CommonMark reads it, both brackets are text a
+  // reader sees, so `[Python] [SQL]` keeps SQL.
+  const labelKey = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
+  // The labels some link uses: `[text][ref]`, `[label][]` or a bare `[label]`.
+  const used = new Set();
+  for (const m of text.matchAll(/\[([^\][]*)\](?:\s?\[([^\][]*)\])?(?![(:])/g)) {
+    used.add(labelKey(m[2]?.trim() ? m[2] : m[1]));
+    if (m[2] !== undefined) used.add(labelKey(m[1]));
+  }
+  const defined = new Set([...out.matchAll(/^[^\S\r\n]{0,3}\[([^\][]+)\]:/gm)].map(d => labelKey(d[1])));
+  out = out.replace(/\[\s*([^\][]*?)\s*\]\s?\[([^\][]*)\]/g, (link, label, ref) =>
+    defined.has(labelKey(ref.trim() ? ref : label)) ? keep(link, label) : link);
   // A definition is dropped whole. Anything that is not one, as CommonMark
   // reads it, is text a reader sees and stays:
   //   - it starts its line, after at most three spaces, and cannot interrupt a
@@ -3778,7 +3790,10 @@ export function collapseMarkdownLinks(text, { keepLines = false } = {}) {
   const definition = new RegExp(String.raw`^(?<!${paragraphAbove})${sp}{0,3}\[[^\][]+\]:${sp}*(?:\r?\n${sp}*)?(?:<[^<>\r\n]*>|\S+)(?:(?:${sp}+|${sp}*\r?\n${sp}*)${title})?${sp}*(?=\r?$)`, 'gm');
   for (let before = ''; before !== out;) {
     before = out;
-    out = out.replace(definition, (span) => (keepLines ? blankSpan(span) : ' '));
+    // A definition no link uses (`[Languages]: Python`) reads as a line of
+    // the CV, so it stays.
+    out = out.replace(definition, (span) => (used.has(labelKey(/\[([^\][]+)\]/.exec(span)[1]))
+      ? (keepLines ? blankSpan(span) : ' ') : span));
   }
   return out;
 }
@@ -4652,7 +4667,9 @@ function runSelfTest() {
   equal('links keep their line numbers for evidence',
     collapseMarkdownLinks('[Profile\nlink](https://example.invalid)\n[a\nb][ref]\n\n[ref]:\nhttps://x.invalid\nKafka', { keepLines: true }).split('\n').length, 8);
   equal('a line break before a link label stays before it',
-    collapseMarkdownLinks('[\nKafka](https://example.invalid) [\nSpark][r]', { keepLines: true }), '\nKafka \nSpark');
+    collapseMarkdownLinks('[\nKafka](https://example.invalid) [\nSpark][r]\n\n[r]: https://x.invalid', { keepLines: true }).split('\n\n')[0], '\nKafka \nSpark');
+  equal('brackets with no reference definition are text, not a link',
+    collapseMarkdownLinks('Skills: [Python] [SQL] [AWS]'), 'Skills: [Python] [SQL] [AWS]');
   equal('no evidence unless asked',
     'evidence' in verifyFacts('- Reduced model deployment time to 4 hours.', { sourcePaths: [exampleCv], configPath: '/nonexistent' }), false);
   equal('two plan horizons do not trigger a coverage warning',

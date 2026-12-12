@@ -47,6 +47,17 @@ test('a skill named only in a reference link definition is not known', () => {
   assert.equal(skills.has('Python'), true);
 });
 
+test('bracketed skills with no reference definition still count', () => {
+  const skills = known(cv('- Skills: [Python] [SQL] [AWS]'));
+  assert.equal(skills.has('SQL'), true);
+  assert.equal(skills.has('AWS'), true);
+});
+
+test('a line shaped like a link definition that no link uses still counts', () => {
+  const skills = known(cv('[Databases]: Postgres\n\n[Streaming]: Kafka'));
+  assert.equal(skills.has('Kafka'), true);
+});
+
 test('a skill in the link text still counts', () => {
   const skills = known(cv('- [Kafka and Terraform operator](https://github.com/jane/fraudshield) -- fraud detection'));
   assert.equal(skills.has('Kafka'), true);
